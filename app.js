@@ -6,10 +6,10 @@
    * ===================================================================== */
   const KEY = "sikdan.v1";
   const MEALS = [
-    { id: "b", name: "아침", icon: "🌅" },
-    { id: "l", name: "점심", icon: "☀️" },
-    { id: "d", name: "저녁", icon: "🌙" },
-    { id: "s", name: "간식", icon: "🍪" },
+    { id: "b", name: "아침" },
+    { id: "l", name: "점심" },
+    { id: "d", name: "저녁" },
+    { id: "s", name: "간식" },
   ];
   const ACTIVITIES = [
     [1.2, "거의 안 움직여요", "주로 앉아서 생활"],
@@ -108,7 +108,6 @@
     const t = targets(), d = ui.date, kcal = kcalOf(d), water = waterOf(d);
     const items = peek(d).items;
     const pct = kcal / t.kcal, rem = t.kcal - kcal;
-    const R = 66, C = 2 * Math.PI * R;
     const state = pct > 1 ? "over" : pct >= 0.9 ? "near" : "ok";
     const msg = state === "over" ? `목표보다 ${n0(-rem)} kcal 초과했어요`
       : state === "near" ? `거의 다 왔어요. ${n0(rem)} kcal 남았어요`
@@ -127,25 +126,19 @@
 
     ${t.set ? "" : `<div class="card banner"><p>키와 몸무게를 입력하면 하루 권장 칼로리와 물 섭취량을 계산해 드려요.</p><button data-act="tab" data-v="settings">입력하기</button></div>`}
 
-    <section class="card" aria-label="칼로리 현황">
-      <div class="cal">
-        <div class="ring ${state}" role="img" aria-label="권장 ${n0(t.kcal)}kcal 중 ${n0(kcal)}kcal 섭취">
-          <svg viewBox="0 0 156 156"><circle class="t" cx="78" cy="78" r="${R}"/><circle class="p" cx="78" cy="78" r="${R}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - Math.min(pct, 1))}"/></svg>
-          <div class="mid"><b>${n0(kcal)}</b><span>kcal 섭취</span></div>
-        </div>
-        <div class="stats">
-          <div class="stat"><span>권장</span><b>${n0(t.kcal)}<small>kcal</small></b></div>
-          <div class="stat ${rem < 0 ? "bad" : ""}"><span>${rem < 0 ? "초과 ▲" : "남은"}</span><b>${n0(Math.abs(rem))}<small>kcal</small></b></div>
-          <div class="stat ${state === "over" ? "bad" : state === "near" ? "warn" : ""}"><span>달성률</span><b>${Math.round(pct * 100)}<small>%</small></b></div>
-        </div>
-      </div>
-      <p class="msg ${state}">${msg}</p>
+    <section class="card hero ${state}" aria-label="칼로리 현황">
+      <p class="label">오늘 먹은 칼로리</p>
+      <p class="big"><b>${n0(kcal)}</b><span>kcal</span></p>
+      <div class="meter" role="img" aria-label="권장 ${n0(t.kcal)}kcal 중 ${n0(kcal)}kcal 섭취"><i style="width:${Math.min(pct, 1) * 100}%"></i></div>
+      <div class="cap"><span>${Math.round(pct * 100)}%</span><span>권장 ${n0(t.kcal)} kcal</span></div>
+      <p class="headline">${msg}</p>
     </section>
 
     <section class="card water" aria-label="물 섭취 현황">
-      <div class="row"><h2>💧 물</h2><div class="amt"><b>${n0(water)}</b> / ${n0(t.water)} ml</div></div>
-      <div class="tank" role="img" aria-label="물 섭취 ${Math.round(wPct)}%"><i style="width:${wPct}%"></i></div>
-      <p class="sub">${water >= t.water ? "오늘 물 목표를 달성했어요! 🎉" : `${n0(wRem)} ml 남았어요 · 250ml 컵으로 약 ${Math.ceil(wRem / 250)}잔`}</p>
+      <div class="row"><h2>물</h2><span class="muted">목표 ${n0(t.water)} ml</span></div>
+      <p class="big amt"><b>${n0(water)}</b><span>ml</span></p>
+      <div class="meter" role="img" aria-label="물 섭취 ${Math.round(wPct)}%"><i style="width:${wPct}%"></i></div>
+      <div class="cap"><span>${Math.round(wPct)}%</span><span>${water >= t.water ? "목표를 달성했어요" : `${n0(wRem)} ml 남음 · 250ml 컵 약 ${Math.ceil(wRem / 250)}잔`}</span></div>
       <div class="quick">
         <button data-act="water" data-ml="150">+150</button><button data-act="water" data-ml="250">+250</button>
         <button data-act="water" data-ml="500">+500</button><button data-act="water-custom">직접</button>
@@ -156,9 +149,9 @@
     ${MEALS.map((m) => {
       const list = items.filter((i) => i.meal === m.id), sum = list.reduce((s, i) => s + i.kcal, 0);
       return `<section class="card" aria-label="${m.name}">
-        <div class="meal-head"><h2>${m.icon} ${m.name}</h2><span class="kc">${n0(sum)} <small>kcal</small></span>
-          <button class="addbtn" data-act="add-food" data-meal="${m.id}">+ 추가</button></div>
-        ${list.length ? `<div class="items">${list.map(itemRow).join("")}</div>` : `<p class="empty">아직 기록이 없어요. 먹은 음식을 추가해 보세요.</p>`}
+        <div class="meal-head"><h2>${m.name}</h2><span class="kc">${n0(sum)} kcal</span>
+          <button class="addbtn" data-act="add-food" data-meal="${m.id}">추가</button></div>
+        ${list.length ? `<div class="items">${list.map(itemRow).join("")}</div>` : `<p class="empty">아직 기록이 없어요</p>`}
       </section>`;
     }).join("")}`;
   }
@@ -195,7 +188,7 @@
     <section class="card"><div class="row chart-head"><h2>섭취 칼로리</h2>${ro(ks, avgK, "kcal")}</div>
       ${chart(days, ks, t.kcal, "")}
       <p class="muted" style="margin-top:8px">빨간 막대는 권장 칼로리를 넘은 날이에요. 막대를 누르면 수치가 보여요.</p></section>
-    <section class="card"><div class="row chart-head"><h2>💧 물 섭취</h2>${ro(ws, avgW, "ml")}</div>
+    <section class="card"><div class="row chart-head"><h2>물 섭취</h2>${ro(ws, avgW, "ml")}</div>
       ${chart(days, ws, t.water, "w")}</section>
     <section class="card"><h2>날짜별 기록</h2>
       ${rows.length ? rows.map((r) => `
@@ -460,7 +453,7 @@
   /* ---- 물 직접 입력 ---- */
   function waterSheet() {
     return `
-    <div class="sheet-head"><h2>💧 물 직접 입력</h2><button class="text-btn" data-act="sheet-close">닫기</button></div>
+    <div class="sheet-head"><h2>물 직접 입력</h2><button class="text-btn" data-act="sheet-close">닫기</button></div>
     <div class="field"><span>마신 양(ml)</span><input id="w-ml" type="number" inputmode="numeric" placeholder="예: 350"></div>
     <div class="presets">${[100, 200, 300, 1000].map((v) => `<button data-act="w-preset" data-ml="${v}">${v}</button>`).join("")}</div>
     <div class="btn-row"><button class="btn primary" data-act="w-save">추가하기</button></div>`;

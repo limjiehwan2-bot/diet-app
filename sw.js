@@ -1,7 +1,7 @@
 /* 서비스 워커: 앱 파일을 캐시해 오프라인에서도 열리게 합니다.
  * stale-while-revalidate 방식 — 캐시를 먼저 보여주고 뒤에서 최신 파일로 갱신하므로
  * 파일을 수정해 배포하면 다음 실행부터 자동 반영됩니다. */
-const CACHE = "sikdan-shell-v1";
+const CACHE = "sikdan-shell-v2";
 const SHELL = [
   "./", "index.html", "styles.css", "app.js", "foods.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
