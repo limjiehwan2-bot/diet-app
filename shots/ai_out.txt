@@ -1,0 +1,17 @@
+SHEET top/bottom: -3 396 viewport h: 664
+SHORT viewport sheet bottom <= 430: True
+NOHIT: “떡국찜닭”을(를) 목록에서 찾지 못했어요 |  | AI로 칼로리 알아보기
+NOKEY screen: ‹ | AI 칼로리 검색 | 닫기 |  | AI가 음식 칼로리를 대신 찾아 주려면 Anthropic API 키가 필요해요.
+BAD KEY toast: sk-ant- 로 시작하는 API 키를 입력해 주세요
+AI detail: per= 620 name= 떡국찜닭 basis= 기준: 1인분(약 450g) total= 620
+SAVE button bottom: 756 of viewport 844
+REQ headers ok: True 2023-06-01 true
+REQ body: claude-haiku-5-5 {'type': 'tool', 'name': 'report_food'} [{'role': 'user', 'content': '음식: 떡국찜닭'}]
+TOTAL x1.5: 930
+SAVED item: 930 | custom: [{'n': '떡국찜닭', 'u': '1인분(약 450g)', 'k': 620, 'mode': 'u'}]
+KEY not in backup db: True
+2nd search first row: 떡국찜닭내 음식 | 1인분(약 450g) | 620 kcal | new API calls: 0
+NOT FOOD: “책상”은(는) 음식으로 보이지 않아요. 이름을 다시 확인해 주세요.
+401: API 키가 올바르지 않아요. 키를 다시 확인해 주세요. | btn: 키 바꾸기 / 다시 시도
+SETTINGS AI card: 음식 검색에서 목록에 없는 음식을 AI가 대신 찾아 줘요. API 키가 저장돼 있어요 (끝자리 aaaa).
+ERRORS: ['Failed to load resource: the server responded with a status of 401 (Unauthorized)']

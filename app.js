@@ -261,6 +261,15 @@
     </section>
 
     <section class="card">
+      <h2>AI 칼로리 검색</h2>
+      <p class="note">음식 검색에서 목록에 없는 음식을 AI가 대신 찾아 줘요. ${getKey() ? `API 키가 저장돼 있어요 (끝자리 ${esc(getKey().slice(-4))}).` : "사용하려면 Anthropic API 키가 필요해요."}</p>
+      <div class="form"><div class="field"><span>${getKey() ? "API 키 바꾸기" : "API 키"}</span><input id="ai-key-s" type="password" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+      <div class="btn-row"><button class="btn primary" data-act="ai-key-set">저장</button>${getKey() ? '<button class="btn danger" data-act="ai-key-del">키 삭제</button>' : ""}</div>
+      <p class="note">키는 이 기기에만 저장되고 백업 파일에는 들어가지 않아요. 검색할 때 음식 이름이 Anthropic 서버로 전송되며, 사용량만큼 소액의 요금이 부과돼요.
+        키는 <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>에서 만들고, 월 사용 한도를 정해 두면 안전해요.</p>
+    </section>
+
+    <section class="card">
       <h2>데이터</h2>
       <p class="note">기록은 이 기기의 이 앱 안에만 저장돼요. 기기를 바꾸거나 앱을 지우기 전에 백업해 두세요.</p>
       <div class="stack">
@@ -327,14 +336,15 @@
   const root = $("#sheet-root");
   function openSheet(s) {
     sheet = s;
-    root.innerHTML = `<div class="backdrop" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheet-body"></div></div>`;
+    root.innerHTML = `<div class="backdrop" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-modal="true"><div id="sheet-body"></div></div>`;
     document.body.classList.add("modal");
     renderSheet();
   }
   function closeSheet() { sheet = null; root.innerHTML = ""; document.body.classList.remove("modal"); }
   function renderSheet() {
     if (!sheet) return;
-    $("#sheet-body").innerHTML = sheet.kind === "water" ? waterSheet() : sheet.step === "search" ? searchSheet() : detailSheet();
+    $("#sheet-body").innerHTML = sheet.kind === "water" ? waterSheet()
+      : sheet.step === "search" ? searchSheet() : sheet.step === "ai" ? aiSheet() : detailSheet();
   }
 
   const calcKcal = (mode, per, qty) => Math.round(mode === "g" ? (per * qty) / 100 : per * qty);
@@ -382,18 +392,115 @@
 
     const body = list.map((f, i) => `<button class="res" data-act="pick" data-i="${i}"><div class="nm"><b>${esc(f.n)}</b>${customKeys.has(keyOf(f)) ? '<i class="tag">내 음식</i>' : ""}<span>${f.mode === "g" ? "100g" : esc(f.u)}</span></div><span class="k">${n0(f.k)} kcal</span></button>`).join("");
     const custom = `<button class="res cu" data-act="pick-custom">${q ? `“${esc(sheet.q.trim())}” 직접 입력하기` : "+ 목록에 없는 음식 직접 입력"}</button>`;
+    const ai = q ? `<button class="res ai" data-act="ask-ai"><i class="tag">AI</i>“${esc(sheet.q.trim())}” 칼로리 AI로 알아보기</button>` : "";
     if (!list.length && !q) return `<p class="empty" style="padding:14px 4px">최근에 추가한 음식이 여기에 나타나요. 위에서 분류를 고르거나 이름으로 검색해 보세요.</p><div class="res-list">${custom}</div>`;
-    return `<div class="res-list">${body}${custom}</div>`;
+    if (!list.length) return `<div class="nohit"><p>“${esc(sheet.q.trim())}”을(를) 목록에서 찾지 못했어요</p><button class="btn primary block" data-act="ask-ai">AI로 칼로리 알아보기</button></div><div class="res-list">${custom}</div>`;
+    return `<div class="res-list">${body}${ai}${custom}</div>`;
   }
 
   /* ---- 상세(수량) / 직접 입력 ---- */
   function pickFood(f) {
-    Object.assign(sheet, { step: "detail", custom: false, food: { n: f.n, u: f.u, mode: f.mode }, per: f.k, qty: f.mode === "g" ? 100 : 1, save: false });
+    Object.assign(sheet, { step: "detail", custom: false, aiNote: null, food: { n: f.n, u: f.u, mode: f.mode }, per: f.k, qty: f.mode === "g" ? 100 : 1, save: false });
     renderSheet();
   }
   function pickCustom() {
-    Object.assign(sheet, { step: "detail", custom: true, food: { n: sheet.q.trim(), u: "1인분", mode: "u" }, per: "", qty: 1, save: true });
+    Object.assign(sheet, { step: "detail", custom: true, aiNote: null, food: { n: sheet.q.trim(), u: "1인분", mode: "u" }, per: "", qty: 1, save: true });
     renderSheet();
+  }
+
+  /* ---- AI로 칼로리 알아보기 ----
+   * 서버 없이 브라우저에서 Anthropic API를 직접 호출합니다(사용자 본인의 API 키 사용).
+   * 키는 백업 파일에 섞이지 않도록 기록 데이터와 다른 저장 칸에 둡니다. */
+  const AI_KEY = "sikdan.aikey";
+  const AI_MODEL = "claude-haiku-5-5";
+  const getKey = () => { try { return localStorage.getItem(AI_KEY) || ""; } catch (e) { return ""; } };
+  const setKey = (k) => { try { k ? localStorage.setItem(AI_KEY, k) : localStorage.removeItem(AI_KEY); return true; } catch (e) { return false; } };
+  const keyOk = (k) => /^sk-ant-[\w-]{20,}$/.test(k);
+  const fail = (userMsg, status) => Object.assign(new Error(userMsg), { userMsg, status });
+
+  async function askAI(name) {
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 25000);
+    let res;
+    try {
+      res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST", signal: ctrl.signal,
+        headers: {
+          "content-type": "application/json", "x-api-key": getKey(), "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+        body: JSON.stringify({
+          model: AI_MODEL, max_tokens: 400,
+          system: "당신은 한국 식품 영양 전문가입니다. 사용자가 적은 음식의 1회 제공량 칼로리를, 한국에서 흔히 먹는 분량과 조리법 기준으로 추정해 report_food 도구로만 답하세요. 음식·음료가 아니면 is_food를 false로 하세요.",
+          tools: [{
+            name: "report_food", description: "음식 1회 제공량의 칼로리 추정 결과",
+            input_schema: {
+              type: "object",
+              properties: {
+                is_food: { type: "boolean", description: "음식 또는 음료이면 true" },
+                name: { type: "string", description: "정리한 음식 이름(한국어, 짧게)" },
+                unit: { type: "string", description: "1회 분량 표기. 예: 1인분(약 300g), 1개, 1그릇" },
+                kcal: { type: "number", description: "그 1회 분량의 칼로리(kcal, 정수)" },
+                note: { type: "string", description: "추정 근거 한 줄(40자 이내)" },
+              },
+              required: ["is_food", "name", "unit", "kcal", "note"],
+            },
+          }],
+          tool_choice: { type: "tool", name: "report_food" },
+          messages: [{ role: "user", content: `음식: ${name}` }],
+        }),
+      });
+    } catch (e) {
+      throw fail(e && e.name === "AbortError" ? "응답이 너무 늦어요. 잠시 후 다시 시도해 주세요." : "인터넷 연결을 확인해 주세요.");
+    } finally { clearTimeout(timer); }
+
+    if (!res.ok) {
+      let detail = ""; try { detail = (await res.json()).error.message || ""; } catch (e) { /* noop */ }
+      if (res.status === 401 || res.status === 403) throw fail("API 키가 올바르지 않아요. 키를 다시 확인해 주세요.", 401);
+      if (res.status === 429) throw fail("요청이 많아요. 잠시 후 다시 시도해 주세요.", 429);
+      if (/credit|billing/i.test(detail)) throw fail("API 크레딧이 부족해요. Anthropic 콘솔에서 결제 상태를 확인해 주세요.", res.status);
+      throw fail(`AI 요청에 실패했어요 (오류 ${res.status})`, res.status);
+    }
+    const data = await res.json();
+    const out = (data.content || []).find((b) => b.type === "tool_use");
+    const r = out && out.input;
+    if (!r) throw fail("AI 답변을 읽지 못했어요. 다시 시도해 주세요.");
+    if (r.is_food === false) return { notFood: true };
+    const kcal = Math.round(Number(r.kcal));
+    if (!(kcal >= 0 && kcal <= 5000)) throw fail("AI가 알맞은 칼로리를 찾지 못했어요. 직접 입력해 주세요.");
+    return { name: String(r.name || name).slice(0, 40), unit: String(r.unit || "1인분").slice(0, 30), kcal, note: String(r.note || "").slice(0, 80) };
+  }
+
+  async function runAI() {
+    const s = sheet, name = s.q.trim();
+    if (!name) return;
+    if (!getKey()) { s.step = "ai"; s.ai = { status: "nokey" }; renderSheet(); return; }
+    const id = (s.req = (s.req || 0) + 1);
+    s.step = "ai"; s.ai = { status: "loading", name }; renderSheet();
+    const stale = () => sheet !== s || s.step !== "ai" || s.req !== id;   // 닫았거나 뒤로 가면 결과를 버림
+    try {
+      const r = await askAI(name);
+      if (stale()) return;
+      if (r.notFood) { s.ai = { status: "error", msg: `“${name}”은(는) 음식으로 보이지 않아요. 이름을 다시 확인해 주세요.` }; renderSheet(); return; }
+      Object.assign(s, { step: "detail", custom: true, aiNote: r.note || "AI가 추정한 값이에요", food: { n: r.name, u: r.unit, mode: "u" }, per: r.kcal, qty: 1, save: true, ai: null });
+    } catch (e) {
+      if (stale()) return;
+      s.ai = { status: "error", msg: e.userMsg || "AI 요청에 실패했어요. 다시 시도해 주세요.", authFail: e.status === 401 };
+    }
+    renderSheet();
+  }
+
+  function aiSheet() {
+    const a = sheet.ai || {}, name = esc(sheet.q.trim());
+    const head = (t) => `<div class="sheet-head"><button class="icon-btn" data-act="sheet-back" aria-label="뒤로">‹</button><h2>${t}</h2><button class="text-btn" data-act="sheet-close">닫기</button></div>`;
+    if (a.status === "loading") return `${head("AI 칼로리 검색")}<div class="ai-wait"><i class="spin" aria-hidden="true"></i><p><b>“${name}”</b>의 칼로리를<br>찾고 있어요</p></div>`;
+    if (a.status === "nokey") return `${head("AI 칼로리 검색")}
+      <p class="ai-lead">AI가 음식 칼로리를 대신 찾아 주려면 Anthropic API 키가 필요해요.</p>
+      <div class="form"><div class="field"><span>API 키</span><input id="ai-key" type="password" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+      <div class="btn-row"><button class="btn primary" data-act="ai-key-save">저장하고 검색하기</button></div>
+      <p class="note">키는 이 기기에만 저장되고, 검색할 때 음식 이름이 Anthropic 서버로 전송돼요. 사용한 만큼 소액의 요금이 부과돼요.
+        키는 <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>에서 만들 수 있어요.</p>`;
+    return `${head("AI 칼로리 검색")}<p class="ai-lead">${esc(a.msg || "")}</p>
+      <div class="btn-row">${a.authFail ? '<button class="btn" data-act="ai-key-change">키 바꾸기</button>' : '<button class="btn" data-act="pick-custom">직접 입력</button>'}<button class="btn primary" data-act="ask-ai">다시 시도</button></div>`;
   }
   const step = () => (sheet.food.mode === "g" ? 50 : 0.5);
 
@@ -402,11 +509,15 @@
     return `
     <div class="sheet-head">
       ${edit ? "" : '<button class="icon-btn" data-act="sheet-back" aria-label="뒤로">‹</button>'}
-      <h2>${esc(s.custom ? "직접 입력" : f.n)}</h2><button class="text-btn" data-act="sheet-close">닫기</button>
+      <h2>${esc(s.aiNote ? "AI 추정 결과" : s.custom ? "직접 입력" : f.n)}</h2><button class="text-btn" data-act="sheet-close">닫기</button>
     </div>
     ${mealChips()}
+    ${s.aiNote ? `<p class="ainote"><i class="tag">AI 추정</i>${esc(s.aiNote)}<br><span>실제와 다를 수 있어요. 칼로리가 다르면 아래에서 고쳐 주세요.</span></p>` : ""}
     <div class="form">
-      ${s.custom ? `
+      ${s.custom && s.aiNote ? `
+        <div class="field"><span>음식 이름</span><input id="c-name" type="text" value="${esc(f.n)}" autocomplete="off"></div>
+        <p class="muted">기준: ${esc(f.u)}</p>`
+      : s.custom ? `
         <div class="field"><span>음식 이름</span><input id="c-name" type="text" placeholder="예: 엄마표 김치전" value="${esc(f.n)}" autocomplete="off"></div>
         <div class="field"><span>칼로리 기준</span>
           <div class="seg"><button class="${g ? "" : "on"}" data-act="c-mode" data-v="u">1회분(개·인분)</button><button class="${g ? "on" : ""}" data-act="c-mode" data-v="g">100g당</button></div></div>
@@ -518,6 +629,21 @@
     "sheet-cat": (el) => { sheet.cat = el.dataset.v; renderSheet(); },
     pick: (el) => pickFood(sheet.list[+el.dataset.i]),
     "pick-custom": pickCustom,
+    "ask-ai": runAI,
+    "ai-key-save": () => {
+      const k = $("#ai-key").value.trim();
+      if (!keyOk(k)) return toast("sk-ant- 로 시작하는 API 키를 입력해 주세요");
+      if (!setKey(k)) return toast("키를 저장하지 못했어요");
+      runAI();
+    },
+    "ai-key-change": () => { sheet.ai = { status: "nokey" }; renderSheet(); },
+    "ai-key-set": () => {
+      const k = $("#ai-key-s").value.trim();
+      if (!keyOk(k)) return toast("sk-ant- 로 시작하는 API 키를 입력해 주세요");
+      if (!setKey(k)) return toast("키를 저장하지 못했어요");
+      const y = scrollY; render(); scrollTo(0, y); toast("API 키를 저장했어요");
+    },
+    "ai-key-del": () => { if (confirm("저장된 API 키를 삭제할까요?")) { setKey(""); const y = scrollY; render(); scrollTo(0, y); toast("API 키를 삭제했어요"); } },
     "c-mode": (el) => { sheet.food.mode = el.dataset.v; sheet.qty = el.dataset.v === "g" ? 100 : 1; renderSheet(); },
     qty: (el) => {
       const q = Math.max(step(), r2((num(sheet.qty) || 0) + +el.dataset.d * step()));
@@ -550,6 +676,23 @@
     }
     if (ui.tab === "settings" && /^f-/.test(id)) { readDraft(); commitDraft(); }
   });
+
+  // 검색창에서 엔터: 결과가 없으면 AI로 물어보고, 있으면 키보드만 내림
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !sheet) return;
+    if (e.target.id === "q") { e.preventDefault(); if (sheet.q.trim() && !sheet.list.length) runAI(); else e.target.blur(); }
+    else if (e.target.id === "ai-key") { e.preventDefault(); A["ai-key-save"](); }
+  });
+
+  // 키보드가 올라와도 창이 보이는 영역 안에 있도록 보이는 화면 크기/위치를 CSS 변수로 전달
+  const vv = window.visualViewport;
+  if (vv) {
+    const sync = () => {
+      const st = document.documentElement.style;
+      st.setProperty("--vvh", vv.height + "px"); st.setProperty("--vvt", vv.offsetTop + "px");
+    };
+    vv.addEventListener("resize", sync); vv.addEventListener("scroll", sync); sync();
+  }
 
   document.addEventListener("change", (e) => {
     if (e.target.id === "datepick" && e.target.value) { ui.date = e.target.value; render(); }
